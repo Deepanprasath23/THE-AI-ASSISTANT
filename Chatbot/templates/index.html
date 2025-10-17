@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Gemini Chatbot</title>
+  <link rel="icon" type="image/x-icon" href="data:image/x-icon;base64,">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <div class="d-flex">
+    <!-- Sidebar -->
+    <div class="sidebar bg-light border-end" id="sidebar">
+      <div class="sidebar-header p-3 border-bottom">
+        <button class="btn btn-success w-100 mb-2" onclick="newChat()">
+          ➕ New Chat
+        </button>
+        <div class="d-flex justify-content-between align-items-center">
+          <h6 class="mb-0">Chat Sessions</h6>
+          <button class="btn btn-sm btn-outline-secondary" onclick="toggleSidebar()">
+            ✕
+          </button>
+        </div>
+
+
+      </div>
+      <div class="sidebar-content p-3">
+        <div id="sessions-list">
+          <div class="text-center">
+            <div class="spinner-border spinner-border-sm" role="status">
+              <span class="visually-hidden">Loading...</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main Content -->
+    <div class="flex-grow-1">
+      <div class="container py-5">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+          <div class="d-flex align-items-center">
+            <button class="btn btn-outline-secondary me-3" onclick="toggleSidebar()" title="Toggle Sidebar">
+              ☰
+            </button>
+            <h2 class="text-center mb-0">THE AI ASSISTANT</h2>
+          </div>
+          <div class="d-flex align-items-center">
+            <span class="me-3 text-muted">Welcome, {{ username }}!</span>
+            
+            <button id="history-btn" class="btn btn-outline-info me-2" onclick="showHistory()" title="View Chat History">
+              📜 History
+            </button>
+            <button id="theme-toggle" class="btn btn-outline-secondary me-2" onclick="toggleTheme()">
+              <span id="theme-icon">☀️</span>
+            </button>
+            <button id="settings-btn" class="btn btn-outline-secondary me-2" onclick="showSettings()" title="Settings">
+              ⚙️
+            </button>
+            <a href="{{ url_for('logout') }}" class="btn btn-outline-danger" title="Logout">
+              🚪 Logout
+            </a>
+          </div>
+        </div>
+        <div id="chat-box" class="mb-3"></div>
+
+        <div class="input-group">
+          <input type="text" id="question-input" class="form-control" placeholder="Type your question..." />
+          <button class="btn btn-primary" onclick="sendQuestion()">Send</button>
+        </div>
+      </div>
+    </div>
+</div>
+
+<!-- Settings Modal -->
+<div class="modal fade" id="settingsModal" tabindex="-1" aria-labelledby="settingsModalLabel" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="settingsModalLabel">⚙️ Settings</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="mb-3">
+          <label class="form-label">AI Provider</label>
+          <select class="form-select" id="providerSelect" onchange="updateModelOptions()">
+            <option value="gemini">Gemini</option>
+            <option value="groq">Groq</option>
+          </select>
+        </div>
+        <div class="mb-3">
+          <label class="form-label">AI Model</label>
+          <select class="form-select" id="modelSelect">
+            <!-- Options will be populated dynamically -->
+          </select>
+        </div>
+        <div class="mb-3">
+          <label class="form-label">Current Configuration</label>
+          <div class="form-control-plaintext">
+            <span id="currentProviderBadge" class="badge bg-primary">Gemini</span>
+            <span id="currentModelBadge" class="badge bg-secondary ms-2">gemini-2.0-flash</span>
+            <span class="badge bg-success ms-2">✅ Connected</span>
+          </div>
+        </div>
+        <div class="mb-3">
+          <label class="form-label">API Keys Status</label>
+          <div id="apiKeysStatus" class="form-control-plaintext">
+            <!-- API keys status will be populated dynamically -->
+          </div>
+        </div>
+        <div class="mb-3">
+          <label class="form-label">Theme Preference</label>
+          <div class="form-check">
+            <input class="form-check-input" type="radio" name="themeRadio" id="themeAuto" checked>
+            <label class="form-check-label" for="themeAuto">
+              Auto (System)
+            </label>
+          </div>
+          <div class="form-check">
+            <input class="form-check-input" type="radio" name="themeRadio" id="themeLight">
+            <label class="form-check-label" for="themeLight">
+              Light
+            </label>
+          </div>
+          <div class="form-check">
+            <input class="form-check-input" type="radio" name="themeRadio" id="themeDark">
+            <label class="form-check-label" for="themeDark">
+              Dark
+            </label>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+        <button type="button" class="btn btn-primary" onclick="saveSettings()">Save Settings</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- History Modal -->
+<div class="modal fade" id="historyModal" tabindex="-1" aria-labelledby="historyModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title" id="historyModalLabel">📜 Chat History</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <div id="history-content" class="history-container">
+            <div class="text-center">
+              <div class="spinner-border" role="status">
+                <span class="visually-hidden">Loading...</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+          <button type="button" class="btn btn-danger" onclick="clearHistory()">🗑️ Clear History</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+  <script>
+    function sendQuestion() {
+      const input = document.getElementById("question-input");
+      const question = input.value.trim();
+      if (!question) return;
+
+      const chatBox = document.getElementById("chat-box");
+      chatBox.innerHTML += `<div class="user-msg">👤 You: ${question}</div>`;
+      
+      // Add typing indicator
+      const typingId = 'typing-' + Date.now();
+      chatBox.innerHTML += `<div id="${typingId}" class="bot-msg typing-indicator">
+        <span class="typing-dots">
+          <span class="dot"></span>
+          <span class="dot"></span>
+          <span class="dot"></span>
+        </span>
+        <span class="typing-text">AI is typing</span>
+      </div>`;
+      
+      input.value = "";
+      chatBox.scrollTop = chatBox.scrollHeight;
+
+      fetch("/ask", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ question: question })
+      })
+      .then(response => response.json())
+      .then(data => {
+        // Remove typing indicator
+        const typingElement = document.getElementById(typingId);
+        if (typingElement) {
+          typingElement.remove();
+        }
+        
+        // Add bot response
+        chatBox.innerHTML += `<div class="bot-msg">${data.answer}</div>`;
+        chatBox.scrollTop = chatBox.scrollHeight;
+      })
+      .catch(error => {
+        // Remove typing indicator on error
+        const typingElement = document.getElementById(typingId);
+        if (typingElement) {
+          typingElement.remove();
+        }
+        
+        chatBox.innerHTML += `<div class="bot-msg text-danger">❌ Error: ${error}</div>`;
+        chatBox.scrollTop = chatBox.scrollHeight;
+      });
+    }
+
+    // Enable "Enter" key press
+    document.getElementById("question-input").addEventListener("keypress", function(e) {
+      if (e.key === "Enter") sendQuestion();
+    });
+
+    // Theme switching functionality
+    function toggleTheme() {
+      const body = document.body;
+      const themeIcon = document.getElementById("theme-icon");
+      
+      body.classList.toggle("dark-theme");
+      
+      if (body.classList.contains("dark-theme")) {
+        themeIcon.textContent = "🌙";
+        localStorage.setItem("theme", "dark");
+      } else {
+        themeIcon.textContent = "☀️";
+        localStorage.setItem("theme", "light");
+      }
+    }
+
+    // Load saved theme on page load
+    document.addEventListener("DOMContentLoaded", function() {
+      const savedTheme = localStorage.getItem("theme");
+      const themeIcon = document.getElementById("theme-icon");
+      
+      if (savedTheme === "dark") {
+        document.body.classList.add("dark-theme");
+        themeIcon.textContent = "🌙";
+      } else {
+        themeIcon.textContent = "☀️";
+      }
+      
+      // Load chat sessions
+      loadSessions();
+    });
+
+    // Session management functions
+    function toggleSidebar() {
+      const sidebar = document.getElementById('sidebar');
+      sidebar.classList.toggle('collapsed');
+    }
+
+    function loadSessions() {
+      console.log('Loading sessions...');
+      fetch('/sessions')
+        .then(response => response.json())
+        .then(sessions => {
+          console.log('Sessions loaded:', sessions);
+          const sessionsList = document.getElementById('sessions-list');
+          
+          if (sessions.length === 0) {
+            sessionsList.innerHTML = '<div class="text-muted text-center">No chat sessions yet</div>';
+            return;
+          }
+          
+          let sessionsHTML = '';
+          sessions.forEach(session => {
+            console.log('Creating session item for session:', session.id);
+            console.log('Session updated_at:', session.updated_at);
+            
+            // Parse IST timestamp and format for Indian timezone
+            const istDate = new Date(session.updated_at);
+            const date = istDate.toLocaleDateString('en-IN', {
+              timeZone: 'Asia/Kolkata',
+              day: '2-digit',
+              month: '2-digit',
+              year: 'numeric'
+            });
+            const time = istDate.toLocaleTimeString('en-IN', {
+              timeZone: 'Asia/Kolkata',
+              hour: '2-digit',
+              minute: '2-digit',
+              hour12: true
+            });
+            sessionsHTML += `
+              <div class="session-item mb-2 p-2 border rounded ${session.id == getCurrentSessionId() ? 'active' : ''}" 
+                   style="position: relative;">
+                <div class="session-content" onclick="switchSession(${session.id})" style="cursor: pointer;">
+                  <div class="session-title fw-bold">${escapeHtml(session.title)}</div>
+                  <div class="session-meta small text-muted">
+                    ${date} ${time} • ${session.message_count} messages
+                  </div>
+                </div>
+                <button class="btn btn-sm btn-outline-danger delete-session-btn" 
+                        onclick="deleteSession(${session.id}, event)" 
+                        title="Delete this chat session"
+                        style="position: absolute; top: 8px; right: 8px;">
+                  🗑️
+                </button>
+              </div>
+            `;
+          });
+          
+          sessionsList.innerHTML = sessionsHTML;
+        })
+        .catch(error => {
+          console.error('Error loading sessions:', error);
+          document.getElementById('sessions-list').innerHTML = 
+            '<div class="text-danger">Error loading sessions</div>';
+        });
+    }
+
+    function getCurrentSessionId() {
+      // Get session ID from cookie
+      const cookies = document.cookie.split(';');
+      for (let cookie of cookies) {
+        const [name, value] = cookie.trim().split('=');
+        if (name === 'current_session_id') {
+          return parseInt(value);
+        }
+      }
+      return null;
+    }
+
+    function newChat() {
+      fetch('/new_session', {
+        method: 'POST'
+      })
+      .then(response => response.json())
+      .then(data => {
+        // Clear chat box
+        document.getElementById('chat-box').innerHTML = '';
+        // Reload sessions
+        loadSessions();
+      })
+      .catch(error => {
+        console.error('Error creating new session:', error);
+        alert('Error creating new chat session');
+      });
+    }
+
+    function switchSession(sessionId) {
+      fetch(`/switch_session/${sessionId}`)
+        .then(response => response.json())
+        .then(data => {
+          if (data.success) {
+            // Clear chat box and reload
+            document.getElementById('chat-box').innerHTML = '';
+            loadSessions();
+            // Optionally load messages for new session
+            loadCurrentSessionMessages();
+          } else {
+            alert('Error switching session');
+          }
+        })
+        .catch(error => {
+          console.error('Error switching session:', error);
+          alert('Error switching session');
+        });
+    }
+
+    function loadCurrentSessionMessages() {
+      fetch('/history')
+        .then(response => response.json())
+        .then(messages => {
+          const chatBox = document.getElementById('chat-box');
+          chatBox.innerHTML = '';
+          
+          messages.forEach(msg => {
+            chatBox.innerHTML += `<div class="user-msg">👤 You: ${escapeHtml(msg.user_question)}</div>`;
+            // Bot response should be rendered as HTML (it's already processed markdown)
+            chatBox.innerHTML += `<div class="bot-msg">${msg.bot_response}</div>`;
+          });
+          
+          chatBox.scrollTop = chatBox.scrollHeight;
+        })
+        .catch(error => {
+          console.error('Error loading messages:', error);
+        });
+    }
+
+    function deleteSession(sessionId, event) {
+      // Stop event propagation to prevent switching sessions
+      if (event) {
+        event.stopPropagation();
+      }
+      
+      console.log('Attempting to delete session:', sessionId);
+      
+      if (confirm('Are you sure you want to delete this chat session? This action cannot be undone.')) {
+        fetch(`/delete_session/${sessionId}`, {
+          method: 'DELETE'
+        })
+        .then(response => {
+          console.log('Delete response status:', response.status);
+          return response.json();
+        })
+        .then(data => {
+          console.log('Delete response data:', data);
+          if (data.error) {
+            alert('Error deleting session: ' + data.error);
+          } else {
+            console.log('Session deleted successfully, reloading sessions...');
+            // Reload sessions list
+            loadSessions();
+            // If we deleted the current session, clear the chat box
+            if (sessionId == getCurrentSessionId()) {
+              console.log('Deleted current session, clearing chat box');
+              document.getElementById('chat-box').innerHTML = '';
+              // Load messages for the new current session
+              loadCurrentSessionMessages();
+            }
+          }
+        })
+        .catch(error => {
+          console.error('Error deleting session:', error);
+          alert('Error deleting session. Please try again.');
+        });
+      }
+    }
+
+    // History functions
+    function showHistory() {
+      const historyModal = new bootstrap.Modal(document.getElementById('historyModal'));
+      historyModal.show();
+      loadHistory();
+    }
+
+    function loadHistory() {
+      const historyContent = document.getElementById('history-content');
+      historyContent.innerHTML = '<div class="text-center"><div class="spinner-border" role="status"><span class="visually-hidden">Loading...</span></div></div>';
+      
+      fetch('/history')
+        .then(response => response.json())
+        .then(data => {
+          if (data.error) {
+            historyContent.innerHTML = `<div class="alert alert-danger">Error loading history: ${data.error}</div>`;
+            return;
+          }
+          
+          if (data.length === 0) {
+            historyContent.innerHTML = '<div class="text-muted text-center">No chat history available.</div>';
+            return;
+          }
+          
+          let historyHTML = '';
+          data.forEach(msg => {
+            // Parse IST timestamp and format for Indian timezone
+            const istDate = new Date(msg.timestamp);
+            const date = istDate.toLocaleDateString('en-IN', {
+              timeZone: 'Asia/Kolkata',
+              day: '2-digit',
+              month: '2-digit',
+              year: 'numeric'
+            });
+            const time = istDate.toLocaleTimeString('en-IN', {
+              timeZone: 'Asia/Kolkata',
+              hour: '2-digit',
+              minute: '2-digit',
+              second: '2-digit',
+              hour12: true
+            });
+            const fullDateTime = `${date} ${time}`;
+            historyHTML += `
+              <div class="history-item mb-3 p-3 border rounded">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                  <small class="text-muted">${fullDateTime}</small>
+                </div>
+                <div class="user-question mb-2">
+                  <strong>👤 You:</strong> ${escapeHtml(msg.user_question)}
+                </div>
+                <div class="bot-response">
+                  <strong>🤖 AI:</strong> ${escapeHtml(msg.bot_response)}
+                </div>
+              </div>
+            `;
+          });
+          
+          historyContent.innerHTML = historyHTML;
+        })
+        .catch(error => {
+          historyContent.innerHTML = `<div class="alert alert-danger">Error: ${error.message}</div>`;
+        });
+    }
+
+    function clearHistory() {
+      if (confirm('Are you sure you want to clear all chat history? This cannot be undone.')) {
+        // For now, we'll just show a message. In a real implementation, you'd add a /clear-history endpoint
+        alert('Clear history functionality will be implemented soon. For now, you can manually delete the chatbot.db file if needed.');
+      }
+    }
+
+    // Settings functions
+    function showSettings() {
+      const modal = new bootstrap.Modal(document.getElementById('settingsModal'));
+      modal.show();
+      
+      // Load current theme preference
+      const savedTheme = localStorage.getItem('theme');
+      if (savedTheme === 'dark') {
+        document.getElementById('themeDark').checked = true;
+      } else if (savedTheme === 'light') {
+        document.getElementById('themeLight').checked = true;
+      } else {
+        document.getElementById('themeAuto').checked = true;
+      }
+    }
+
+    function saveSettings() {
+      // Save theme preference
+      if (document.getElementById('themeDark').checked) {
+        localStorage.setItem('theme', 'dark');
+        document.body.classList.add('dark-theme');
+        document.getElementById('theme-icon').textContent = '🌙';
+      } else if (document.getElementById('themeLight').checked) {
+        localStorage.setItem('theme', 'light');
+        document.body.classList.remove('dark-theme');
+        document.getElementById('theme-icon').textContent = '☀️';
+      } else {
+        localStorage.removeItem('theme');
+        // Auto-detect system preference
+        if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+          document.body.classList.add('dark-theme');
+          document.getElementById('theme-icon').textContent = '🌙';
+        } else {
+          document.body.classList.remove('dark-theme');
+          document.getElementById('theme-icon').textContent = '☀️';
+        }
+      }
+      
+      // Close modal
+      const modal = bootstrap.Modal.getInstance(document.getElementById('settingsModal'));
+      modal.hide();
+      
+      // Show success message
+      showNotification('Settings saved successfully!', 'success');
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+
+
+    function showNotification(message, type) {
+      // Create notification element
+      const notification = document.createElement('div');
+      notification.className = `alert alert-${type === 'success' ? 'success' : 'danger'} alert-dismissible fade show position-fixed`;
+      notification.style.cssText = 'top: 20px; right: 20px; z-index: 9999; min-width: 250px;';
+      notification.innerHTML = `
+        ${message}
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+      `;
+      
+      document.body.appendChild(notification);
+      
+      // Auto-remove after 3 seconds
+      setTimeout(() => {
+        if (notification.parentNode) {
+          notification.remove();
+        }
+      }, 3000);
+    }
+
+    // Model switching functionality
+    let availableModels = [];
+    let currentProvider = 'gemini';
+    let currentModel = 'gemini-2.0-flash';
+
+    function loadModelsAndConfig() {
+      fetch('/api/models')
+        .then(response => response.json())
+        .then(data => {
+          availableModels = data.available_models;
+          currentProvider = data.current_provider;
+          currentModel = data.current_model;
+          
+          // Update UI
+          updateModelUI();
+          updateApiKeysStatus(data.api_keys_info);
+        })
+        .catch(error => {
+          console.error('Error loading models:', error);
+        });
+    }
+
+    function updateModelUI() {
+      // Set current provider
+      document.getElementById('providerSelect').value = currentProvider;
+      
+      // Update current configuration badges
+      document.getElementById('currentProviderBadge').textContent = currentProvider.charAt(0).toUpperCase() + currentProvider.slice(1);
+      document.getElementById('currentModelBadge').textContent = currentModel;
+      
+      // Update model options
+      updateModelOptions();
+    }
+
+    function updateModelOptions() {
+      const provider = document.getElementById('providerSelect').value;
+      const modelSelect = document.getElementById('modelSelect');
+      
+      // Clear existing options
+      modelSelect.innerHTML = '';
+      
+      // Add models for selected provider
+      const providerModels = availableModels.filter(model => model.provider === provider);
+      providerModels.forEach(model => {
+        const option = document.createElement('option');
+        option.value = model.name;
+        option.textContent = model.name;
+        if (model.name === currentModel) {
+          option.selected = true;
+        }
+        modelSelect.appendChild(option);
+      });
+    }
+
+    function updateApiKeysStatus(apiKeysInfo) {
+      const statusDiv = document.getElementById('apiKeysStatus');
+      let statusHTML = '';
+      
+      apiKeysInfo.forEach(keyInfo => {
+        const statusBadge = keyInfo.active ? 
+          '<span class="badge bg-success">✅ Active</span>' : 
+          '<span class="badge bg-danger">❌ Inactive</span>';
+        
+        const currentBadge = keyInfo.current ? 
+          '<span class="badge bg-primary ms-1">Current</span>' : '';
+        
+        statusHTML += `
+          <div class="mb-2">
+            <strong>${keyInfo.name}</strong> (${keyInfo.provider})
+            ${statusBadge} ${currentBadge}
+          </div>
+        `;
+      });
+      
+      statusDiv.innerHTML = statusHTML;
+    }
+
+    function switchModel() {
+      const provider = document.getElementById('providerSelect').value;
+      const model = document.getElementById('modelSelect').value;
+      
+      // Show loading state
+      const saveButton = document.querySelector('#settingsModal .btn-primary');
+      const originalText = saveButton.textContent;
+      saveButton.textContent = 'Switching...';
+      saveButton.disabled = true;
+      
+      // First switch provider if needed
+      if (provider !== currentProvider) {
+        fetch('/api/switch_provider', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ provider: provider })
+        })
+        .then(response => response.json())
+        .then(data => {
+          if (data.success) {
+            currentProvider = provider;
+            return switchToModel(model, saveButton, originalText);
+          } else {
+            throw new Error(data.error || 'Failed to switch provider');
+          }
+        })
+        .catch(error => {
+          alert('Error switching provider: ' + error.message);
+          saveButton.textContent = originalText;
+          saveButton.disabled = false;
+        });
+      } else {
+        switchToModel(model, saveButton, originalText);
+      }
+    }
+
+    function switchToModel(model, saveButton, originalText) {
+      fetch('/api/switch_model', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ model_name: model })
+      })
+      .then(response => response.json())
+      .then(data => {
+        if (data.success) {
+          currentModel = model;
+          updateModelUI();
+          
+          // Close modal and show success message
+          const modal = bootstrap.Modal.getInstance(document.getElementById('settingsModal'));
+          modal.hide();
+          
+          showNotification('✅ Model switched successfully to ' + model, 'success');
+        } else {
+          throw new Error(data.error || 'Failed to switch model');
+        }
+      })
+      .catch(error => {
+        alert('Error switching model: ' + error.message);
+      })
+      .finally(() => {
+        saveButton.textContent = originalText;
+        saveButton.disabled = false;
+      });
+    }
+
+    function showNotification(message, type = 'info') {
+      const notification = document.createElement('div');
+      notification.className = `alert alert-${type === 'success' ? 'success' : 'info'} position-fixed`;
+      notification.style.cssText = 'top: 20px; right: 20px; z-index: 9999; min-width: 250px;';
+      notification.textContent = message;
+      
+      document.body.appendChild(notification);
+      
+      setTimeout(() => {
+        if (notification.parentNode) {
+          notification.remove();
+        }
+      }, 3000);
+    }
+
+    // Update save settings function
+    function saveSettings() {
+      switchModel();
+    }
+
+    // Load models and API keys when page loads
+    document.addEventListener('DOMContentLoaded', function() {
+      // Existing code...
+      const savedTheme = localStorage.getItem('theme');
+      const themeIcon = document.getElementById('theme-icon');
+      
+      if (savedTheme === 'dark') {
+        document.body.classList.add('dark-theme');
+        themeIcon.textContent = '🌙';
+      } else {
+        themeIcon.textContent = '☀️';
+      }
+      
+      // Add event listener for provider changes
+      document.getElementById('providerSelect').addEventListener('change', updateModelOptions);
+      
+      // Load models and configuration
+      loadModelsAndConfig();
+      
+      // Load chat sessions
+      loadSessions();
+    });
+  </script>
+</body>
+</html>
